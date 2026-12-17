@@ -108,9 +108,24 @@
                     <div class="panel-header">
                         <div>
                             <h3 data-i18n="editorTitle">Texto para áudio</h3>
-                            <p data-i18n="editorSubtitle">Introduza o conteúdo que pretende converter.</p>
+                            <p data-i18n="editorSubtitle">Escreva ou grave a sua voz para transcrever e gerar áudio.</p>
                         </div>
                         <span class="header-icon" aria-hidden="true">✎</span>
+                    </div>
+
+                    <div class="voice-recorder-bar">
+                        <div class="recorder-left">
+                            <button type="button" class="record-btn" id="recordVoiceBtn" aria-label="Gravar voz pelo microfone">
+                                <span class="rec-dot" id="recDot"></span>
+                                <span id="recordBtnLabel" data-i18n="recordBtn">🎙 Gravar minha voz</span>
+                            </button>
+                            <span class="record-timer hidden" id="recordTimer">00:00</span>
+                            <span class="record-status" id="recordStatus"></span>
+                        </div>
+                        <label class="auto-generate-toggle" for="autoGenerateVoice">
+                            <input type="checkbox" id="autoGenerateVoice" checked>
+                            <span data-i18n="autoGenerateLabel">Gerar voz IA automaticamente</span>
+                        </label>
                     </div>
 
                     <label for="textInput" class="sr-only">Texto para converter em áudio</label>

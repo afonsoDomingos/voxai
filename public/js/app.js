@@ -32,7 +32,9 @@
             heroTitle: 'Transforme texto em <span>áudio.</span>',
             heroSubtitle: 'Crie narrações profissionais com vozes neurais ultra-realistas e descarregue em MP3.',
             editorTitle: 'Texto para áudio',
-            editorSubtitle: 'Introduza o conteúdo que pretende converter.',
+            editorSubtitle: 'Escreva ou grave a sua voz para transcrever e gerar áudio.',
+            recordBtn: '🎙 Gravar minha voz',
+            autoGenerateLabel: 'Gerar voz IA automaticamente',
             clearText: 'Limpar texto',
             voiceTitle: 'Personalização da voz',
             voiceSubtitle: 'Configure a voz ElevenLabs ideal para o seu conteúdo.',
@@ -64,7 +66,9 @@
             heroTitle: 'Turn text into <span>audio.</span>',
             heroSubtitle: 'Create professional voiceovers with ultra-realistic neural voices and download as MP3.',
             editorTitle: 'Text to audio',
-            editorSubtitle: 'Enter the content you want to convert.',
+            editorSubtitle: 'Type or record your voice to transcribe and generate audio.',
+            recordBtn: '🎙 Record my voice',
+            autoGenerateLabel: 'Auto-generate AI voice',
             clearText: 'Clear text',
             voiceTitle: 'Voice customization',
             voiceSubtitle: 'Choose the ideal ElevenLabs voice for your content.',
@@ -97,6 +101,11 @@
         apiBanner: document.getElementById('apiBanner'),
         statusDot: document.getElementById('statusDot'),
         textInput: document.getElementById('textInput'),
+        recordVoiceBtn: document.getElementById('recordVoiceBtn'),
+        recordBtnLabel: document.getElementById('recordBtnLabel'),
+        recordTimer: document.getElementById('recordTimer'),
+        recordStatus: document.getElementById('recordStatus'),
+        autoGenerateVoice: document.getElementById('autoGenerateVoice'),
         charCount: document.getElementById('charCount'),
         creditEstimate: document.getElementById('creditEstimate'),
         clearTextBtn: document.getElementById('clearTextBtn'),
@@ -469,6 +478,253 @@
         els.audioElement.play().catch(() => {});
     }
 
+    // Voice Recording (Voice -> Text -> AI Voice)
+    const recorderState = {
+        isRecording: false,
+        mediaRecorder: null,
+        mediaStream: null,
+        chunks: [],
+        mimeType: 'audio/webm',
+        recognition: null,
+        liveTranscript: '',
+        timerInterval: null,
+        seconds: 0
+    };
+
+    function blobToBase64(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const result = String(reader.result || '');
+                const commaIdx = result.indexOf(',');
+                resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+            };
+            reader.onerror = () => reject(new Error('Falha ao ler o áudio gravado.'));
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    function pickSupportedMimeType() {
+        const candidates = [
+            'audio/webm;codecs=opus',
+            'audio/webm',
+            'audio/mp4',
+            'audio/ogg;codecs=opus'
+        ];
+        if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
+            return '';
+        }
+        return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
+    }
+
+    function resetRecorderUI() {
+        recorderState.isRecording = false;
+        clearInterval(recorderState.timerInterval);
+        recorderState.timerInterval = null;
+        recorderState.seconds = 0;
+
+        els.recordVoiceBtn.classList.remove('recording');
+        els.recordVoiceBtn.disabled = false;
+        els.recordBtnLabel.textContent = I18N[state.uiLang].recordBtn;
+        els.recordTimer.classList.add('hidden');
+        els.recordTimer.textContent = '00:00';
+    }
+
+    function stopMediaTracks() {
+        if (recorderState.mediaStream) {
+            recorderState.mediaStream.getTracks().forEach((track) => track.stop());
+            recorderState.mediaStream = null;
+        }
+    }
+
+    async function handleRecordingFinished() {
+        const chunks = recorderState.chunks.slice();
+        const mimeType = recorderState.mimeType || 'audio/webm';
+        const fallbackTranscript = recorderState.liveTranscript.trim();
+
+        stopMediaTracks();
+        els.recordVoiceBtn.classList.remove('recording');
+        els.recordVoiceBtn.disabled = true;
+        els.recordTimer.classList.add('hidden');
+        els.recordStatus.textContent = state.uiLang === 'en' ? 'Transcribing voice...' : 'A transcrever voz...';
+
+        let finalTranscript = fallbackTranscript;
+        let usedEngine = fallbackTranscript ? 'browser' : null;
+        let serverErrorMsg = '';
+
+        // Tenta transcrição de alta precisão via ElevenLabs Scribe se autenticado
+        if (state.token && chunks.length > 0) {
+            try {
+                const audioBlob = new Blob(chunks, { type: mimeType });
+                const audioBase64 = await blobToBase64(audioBlob);
+                const data = await apiRequest('/api/audio/transcribe', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        audioBase64,
+                        mimeType,
+                        language: els.language.value
+                    })
+                });
+                if (data.text && data.text.trim()) {
+                    finalTranscript = data.text.trim();
+                    usedEngine = 'elevenlabs';
+                }
+            } catch (error) {
+                serverErrorMsg = error.message;
+            }
+        }
+
+        resetRecorderUI();
+
+        if (!finalTranscript) {
+            els.recordStatus.textContent = '';
+            notify(
+                serverErrorMsg
+                    ? `Não foi possível transcrever: ${serverErrorMsg}`
+                    : 'Nenhuma fala detetada. Fale mais perto do microfone e tente novamente.'
+            );
+            return;
+        }
+
+        els.textInput.value = finalTranscript.slice(0, 5000);
+        updateTextCounters();
+
+        const engineTag = usedEngine === 'elevenlabs' ? 'ElevenLabs Scribe' : 'Reconhecimento do navegador';
+        els.recordStatus.textContent = `Transcrito (${engineTag})`;
+
+        if (els.autoGenerateVoice.checked) {
+            notify('Voz transcrita para texto! A gerar a nova voz IA...');
+            await generateAudio();
+        } else {
+            notify('Voz transcrita com sucesso! Pode editar o texto antes de gerar o áudio.');
+            els.textInput.focus();
+        }
+    }
+
+    async function startVoiceRecording() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            notify('O seu navegador não suporta gravação de microfone.');
+            return;
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            recorderState.mediaStream = stream;
+            recorderState.chunks = [];
+            recorderState.liveTranscript = '';
+            recorderState.seconds = 0;
+
+            const chosenMime = pickSupportedMimeType();
+            recorderState.mimeType = chosenMime || 'audio/webm';
+
+            const mr = chosenMime
+                ? new MediaRecorder(stream, { mimeType: chosenMime })
+                : new MediaRecorder(stream);
+
+            recorderState.mediaRecorder = mr;
+            mr.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0) {
+                    recorderState.chunks.push(event.data);
+                }
+            };
+            mr.onstop = () => {
+                handleRecordingFinished();
+            };
+
+            // Inicia reconhecimento em tempo real no navegador (pré-visualização ao vivo + fallback)
+            const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (SpeechRecognitionAPI) {
+                try {
+                    const recognition = new SpeechRecognitionAPI();
+                    recognition.lang = els.language.value || 'pt-PT';
+                    recognition.continuous = true;
+                    recognition.interimResults = true;
+
+                    let committed = '';
+                    recognition.onresult = (event) => {
+                        let interim = '';
+                        for (let i = event.resultIndex; i < event.results.length; i++) {
+                            const chunk = event.results[i][0].transcript;
+                            if (event.results[i].isFinal) {
+                                committed += `${chunk} `;
+                            } else {
+                                interim += chunk;
+                            }
+                        }
+                        recorderState.liveTranscript = `${committed}${interim}`.trim();
+                        if (recorderState.liveTranscript) {
+                            els.textInput.value = recorderState.liveTranscript.slice(0, 5000);
+                            updateTextCounters();
+                        }
+                    };
+                    recognition.onerror = () => {
+                        // O backend ElevenLabs ainda pode transcrever o áudio gravado
+                    };
+                    recognition.start();
+                    recorderState.recognition = recognition;
+                } catch {
+                    recorderState.recognition = null;
+                }
+            }
+
+            mr.start(250);
+            recorderState.isRecording = true;
+
+            els.recordVoiceBtn.classList.add('recording');
+            els.recordBtnLabel.textContent = state.uiLang === 'en' ? '⏹ Stop recording' : '⏹ Parar gravação';
+            els.recordTimer.classList.remove('hidden');
+            els.recordTimer.textContent = '00:00';
+            els.recordStatus.textContent = state.uiLang === 'en' ? 'Listening...' : 'A ouvir...';
+
+            recorderState.timerInterval = setInterval(() => {
+                recorderState.seconds += 1;
+                els.recordTimer.textContent = formatTime(recorderState.seconds);
+                // Limite seguro de 2 minutos para caber no limite de payload da Vercel
+                if (recorderState.seconds >= 120) {
+                    stopVoiceRecording();
+                }
+            }, 1000);
+        } catch (error) {
+            stopMediaTracks();
+            resetRecorderUI();
+            if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+                notify('Permissão de microfone negada. Autorize o acesso ao microfone no navegador.');
+            } else {
+                notify(`Erro ao aceder ao microfone: ${error.message}`);
+            }
+        }
+    }
+
+    function stopVoiceRecording() {
+        if (!recorderState.isRecording) return;
+        clearInterval(recorderState.timerInterval);
+        recorderState.timerInterval = null;
+
+        if (recorderState.recognition) {
+            try {
+                recorderState.recognition.stop();
+            } catch {
+                // ignore
+            }
+            recorderState.recognition = null;
+        }
+
+        if (recorderState.mediaRecorder && recorderState.mediaRecorder.state !== 'inactive') {
+            recorderState.mediaRecorder.stop();
+        } else {
+            stopMediaTracks();
+            resetRecorderUI();
+        }
+    }
+
+    function toggleVoiceRecording() {
+        if (recorderState.isRecording) {
+            stopVoiceRecording();
+        } else {
+            startVoiceRecording();
+        }
+    }
+
     // Generate Audio via ElevenLabs Backend
     async function generateAudio() {
         if (!state.token || !state.user) {
@@ -800,6 +1056,7 @@
         });
 
         // Editor
+        els.recordVoiceBtn.addEventListener('click', toggleVoiceRecording);
         els.textInput.addEventListener('input', updateTextCounters);
         els.clearTextBtn.addEventListener('click', () => {
             els.textInput.value = '';

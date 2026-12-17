@@ -26,6 +26,45 @@ function serializeAudio(doc) {
     };
 }
 
+// POST /api/audio/transcribe
+router.post('/transcribe', requireAuth, async (req, res, next) => {
+    try {
+        const audioBase64 = String(req.body.audioBase64 || '').trim();
+        const mimeType = String(req.body.mimeType || 'audio/webm').trim();
+        const language = String(req.body.language || 'pt-PT').trim();
+
+        if (!audioBase64) {
+            return res.status(400).json({ error: 'Nenhum áudio gravado foi enviado.' });
+        }
+
+        const audioBuffer = Buffer.from(audioBase64, 'base64');
+        if (!audioBuffer.length) {
+            return res.status(400).json({ error: 'O ficheiro de áudio gravado está vazio.' });
+        }
+        if (audioBuffer.length > 4.5 * 1024 * 1024) {
+            return res.status(413).json({ error: 'A gravação excede o tamanho máximo permitido (4.5 MB).' });
+        }
+
+        const result = await elevenlabs.transcribeSpeech({
+            audioBuffer,
+            mimeType,
+            language
+        });
+
+        if (!result.text) {
+            return res.status(422).json({ error: 'Não foi possível detetar fala na gravação. Tente falar mais perto do microfone.' });
+        }
+
+        return res.json({
+            text: result.text,
+            language: result.language,
+            source: 'elevenlabs'
+        });
+    } catch (error) {
+        next(error);
+    }
+});
+
 // POST /api/audio/generate
 router.post('/generate', requireAuth, async (req, res, next) => {
     try {

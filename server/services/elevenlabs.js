@@ -206,9 +206,70 @@ async function generateSpeech({ text, voiceId, style = 'natural', speed = 1.0 })
     return Buffer.from(arrayBuffer);
 }
 
+async function transcribeSpeech({ audioBuffer, mimeType = 'audio/webm', language = 'pt-PT' }) {
+    if (!isConfigured()) {
+        const err = new Error('Chave API da ElevenLabs não configurada.');
+        err.statusCode = 503;
+        err.code = 'ELEVENLABS_NOT_CONFIGURED';
+        throw err;
+    }
+
+    const extMap = {
+        'audio/webm': 'webm',
+        'audio/ogg': 'ogg',
+        'audio/mp4': 'm4a',
+        'audio/mpeg': 'mp3',
+        'audio/wav': 'wav'
+    };
+    const cleanMime = String(mimeType).split(';')[0].trim().toLowerCase();
+    const ext = extMap[cleanMime] || 'webm';
+
+    const formData = new FormData();
+    const blob = new Blob([audioBuffer], { type: cleanMime || 'audio/webm' });
+    formData.append('file', blob, `recording.${ext}`);
+    formData.append('model_id', 'scribe_v1');
+
+    // Converte pt-PT / en-US para código ISO 639-1 (pt, en, es, fr)
+    const langCode = String(language || 'pt').substring(0, 2).toLowerCase();
+    if (langCode) {
+        formData.append('language_code', langCode);
+    }
+
+    const response = await fetch(`${ELEVENLABS_BASE_URL}/speech-to-text`, {
+        method: 'POST',
+        headers: {
+            'xi-api-key': getApiKey(),
+            Accept: 'application/json'
+        },
+        body: formData
+    });
+
+    if (!response.ok) {
+        let detail = '';
+        try {
+            const errJson = await response.json();
+            detail = errJson.detail?.message || errJson.detail || JSON.stringify(errJson);
+        } catch {
+            detail = await response.text();
+        }
+
+        const err = new Error(`Erro na transcrição ElevenLabs (${response.status}): ${detail}`);
+        err.statusCode = response.status >= 400 && response.status < 500 ? response.status : 502;
+        err.code = response.status === 401 || response.status === 403 ? 'ELEVENLABS_STT_UNAUTHORIZED' : 'ELEVENLABS_STT_ERROR';
+        throw err;
+    }
+
+    const payload = await response.json();
+    return {
+        text: String(payload.text || '').trim(),
+        language: payload.language_code || langCode
+    };
+}
+
 module.exports = {
     DEFAULT_VOICES,
     isConfigured,
     listVoices,
-    generateSpeech
+    generateSpeech,
+    transcribeSpeech
 };
