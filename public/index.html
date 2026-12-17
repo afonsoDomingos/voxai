@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoxAI - AI Audio Generator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+<div class="app">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+
+        <div class="logo">
+            <div class="logo-icon">V</div>
+            <span>vox<span class="logo-light">ai</span></span>
+        </div>
+
+        <button type="button" class="new-audio" id="newAudioBtn">
+            <span>＋</span> <span data-i18n="newAudio">Novo áudio</span>
+        </button>
+
+        <div class="menu-label" data-i18n="mainMenu">MENU PRINCIPAL</div>
+
+        <nav>
+            <a href="#create" class="nav-item active" data-section="create">
+                <span>✧</span> <span data-i18n="navCreate">Criar áudio</span>
+            </a>
+
+            <a href="#history" class="nav-item" data-section="history">
+                <span>◷</span> <span data-i18n="navHistory">Histórico</span>
+            </a>
+
+            <a href="#favorites" class="nav-item" data-section="favorites">
+                <span>♡</span> <span data-i18n="navFavorites">Favoritos</span>
+            </a>
+        </nav>
+
+        <div class="menu-label settings-label" data-i18n="preferences">PREFERÊNCIAS</div>
+
+        <nav>
+            <a href="#settings" class="nav-item" data-section="settings">
+                <span>⚙</span> <span data-i18n="navSettings">Configurações</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="upgrade-card">
+                <div class="upgrade-icon">✦</div>
+                <strong data-i18n="upgradeTitle">ElevenLabs Neural</strong>
+                <p data-i18n="upgradeDesc">Vozes ultra-realistas com geração e download real em MP3.</p>
+                <button type="button" id="plansBtn" data-i18n="upgradeCta">Ver estado da API →</button>
+            </div>
+
+            <div class="profile" id="profileBox">
+                <div class="avatar" id="userAvatar">VA</div>
+                <div class="profile-info">
+                    <strong id="userName">Convidado</strong>
+                    <span id="userPlan">Iniciar sessão</span>
+                </div>
+                <button type="button" class="profile-menu-btn" id="authActionBtn" title="Entrar ou sair" aria-label="Entrar ou sair">⇄</button>
+            </div>
+        </div>
+
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+
+        <header class="topbar">
+            <button type="button" class="mobile-menu" id="mobileMenuBtn" aria-label="Abrir menu">☰</button>
+            <div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb">Criar áudio</strong></div>
+            <div class="top-actions">
+                <span class="credits" id="creditsBadge">✦ 120 créditos</span>
+                <button type="button" class="theme-toggle-btn" id="quickThemeBtn" title="Alternar tema" aria-label="Alternar tema">☾</button>
+                <button type="button" class="help-button" id="helpBtn" aria-label="Ajuda">?</button>
+            </div>
+        </header>
+
+        <!-- AVISO DE API KEY -->
+        <div class="api-banner hidden" id="apiBanner">
+            <div>
+                <strong>Chave API da ElevenLabs por configurar:</strong>
+                <span>Adicione <code>ELEVENLABS_API_KEY</code> no ficheiro <code>.env</code> e reinicie o servidor para gerar MP3 reais.</span>
+            </div>
+        </div>
+
+        <!-- CREATE -->
+        <section class="page-section" id="create">
+
+            <div class="welcome">
+                <div class="eyebrow"><span></span> <span data-i18n="eyebrow">INTELIGÊNCIA ARTIFICIAL DE VOZ · ELEVENLABS</span></div>
+                <h1 data-i18n-html="heroTitle">Transforme texto em <span>áudio.</span></h1>
+                <p data-i18n="heroSubtitle">Crie narrações profissionais com vozes neurais ultra-realistas e descarregue em MP3.</p>
+            </div>
+
+            <div class="workspace">
+
+                <!-- TEXT EDITOR -->
+                <div class="panel editor-panel">
+
+                    <div class="panel-header">
+                        <div>
+                            <h3 data-i18n="editorTitle">Texto para áudio</h3>
+                            <p data-i18n="editorSubtitle">Introduza o conteúdo que pretende converter.</p>
+                        </div>
+                        <span class="header-icon" aria-hidden="true">✎</span>
+                    </div>
+
+                    <label for="textInput" class="sr-only">Texto para converter em áudio</label>
+                    <textarea id="textInput"
+                        maxlength="5000"
+                        placeholder="Escreva ou cole aqui o texto que pretende transformar em áudio...
+
+Exemplo: Olá! Seja bem-vindo à VoxAI. A plataforma que transforma as suas ideias em experiências de áudio incríveis."
+                    ></textarea>
+
+                    <div class="editor-footer">
+                        <div class="editor-metrics">
+                            <span id="charCount">0 / 5.000 caracteres</span>
+                            <span class="dot-sep">·</span>
+                            <span id="creditEstimate">Custo estimado: 1 crédito</span>
+                        </div>
+                        <button type="button" class="clear-btn" id="clearTextBtn" data-i18n="clearText">Limpar texto</button>
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <div class="panel-header voice-header">
+                        <div>
+                            <h3 data-i18n="voiceTitle">Personalização da voz</h3>
+                            <p data-i18n="voiceSubtitle">Configure a voz ElevenLabs ideal para o seu conteúdo.</p>
+                        </div>
+                    </div>
+
+                    <div class="form-grid">
+
+                        <div class="form-group">
+                            <label for="language" data-i18n="labelLanguage">Idioma</label>
+                            <select id="language">
+                                <option value="pt-PT">Português (Portugal)</option>
+                                <option value="pt-BR">Português (Brasil)</option>
+                                <option value="en-US">English (US)</option>
+                                <option value="en-GB">English (UK)</option>
+                                <option value="es-ES">Español</option>
+                                <option value="fr-FR">Français</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="gender" data-i18n="labelGender">Género da voz</label>
+                            <select id="gender">
+                                <option value="all">Todas as vozes</option>
+                                <option value="female">Feminina</option>
+                                <option value="male">Masculina</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group full">
+                            <label for="voiceSelect" data-i18n="labelVoice">Voz ElevenLabs</label>
+                            <select id="voiceSelect">
+                                <option value="EXAVITQu4vr4xnSDxMaL">Sarah — Suave, natural e equilibrada</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group full">
+                            <label data-i18n="labelStyle">Estilo de voz</label>
+                            <div class="voice-options">
+                                <button type="button" class="voice-option selected" data-style="natural">
+                                    <span>◉</span>
+                                    <strong>Natural</strong>
+                                    <small>Equilibrada</small>
+                                </button>
+
+                                <button type="button" class="voice-option" data-style="professional">
+                                    <span>▣</span>
+                                    <strong>Profissional</strong>
+                                    <small>Corporativa</small>
+                                </button>
+
+                                <button type="button" class="voice-option" data-style="friendly">
+                                    <span>♡</span>
+                                    <strong>Amigável</strong>
+                                    <small>Descontraída</small>
+                                </button>
+
+                                <button type="button" class="voice-option" data-style="narrative">
+                                    <span>♫</span>
+                                    <strong>Narrativa</strong>
+                                    <small>Expressiva</small>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="form-group full">
+                            <div class="range-heading">
+                                <label for="speed" data-i18n="labelSpeed">Velocidade da fala</label>
+                                <strong id="speedValue">1.0x</strong>
+                            </div>
+                            <input type="range" id="speed" min="0.7" max="1.2" step="0.05" value="1">
+                            <div class="range-labels">
+                                <span>0.7x (Lenta)</span>
+                                <span>1.0x (Normal)</span>
+                                <span>1.2x (Rápida)</span>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div class="generate-area">
+                        <button type="button" class="generate-btn" id="generateBtn">
+                            <span>✧</span> <span data-i18n="generateBtn">Gerar Áudio MP3</span> <span class="arrow">→</span>
+                        </button>
+                        <p id="engineStatusText">✦ Powered by ElevenLabs Multilingual v2 · Guardado no MongoDB</p>
+                    </div>
+
+                </div>
+
+                <!-- RIGHT PANEL -->
+                <div class="right-column">
+
+                    <div class="panel preview-panel">
+                        <div class="panel-header">
+                            <div>
+                                <h3 data-i18n="previewTitle">Pré-visualização</h3>
+                                <p data-i18n="previewSubtitle">O seu áudio MP3 aparecerá aqui.</p>
+                            </div>
+                            <span class="status-dot" id="statusDot" title="Servidor ligado"></span>
+                        </div>
+
+                        <div id="emptyPlayer" class="empty-player">
+                            <div class="audio-illustration">
+                                <span>♫</span>
+                            </div>
+                            <strong data-i18n="emptyPlayerTitle">Nenhum áudio gerado</strong>
+                            <p data-i18n="emptyPlayerDesc">Introduza um texto e clique em gerar áudio para começar.</p>
+                        </div>
+
+                        <div id="audioResult" class="audio-result hidden">
+
+                            <div class="audio-art">
+                                <span>♫</span>
+                            </div>
+
+                            <strong id="audioTitle">Novo áudio</strong>
+                            <small id="audioDescription">pt-PT · Sarah · natural</small>
+
+                            <div class="waveform" id="waveform" aria-hidden="true">
+                                <div></div><div></div><div></div><div></div>
+                                <div></div><div></div><div></div><div></div>
+                                <div></div><div></div><div></div><div></div>
+                                <div></div><div></div><div></div><div></div>
+                                <div></div><div></div><div></div><div></div>
+                                <div></div><div></div><div></div><div></div>
+                                <div></div><div></div><div></div><div></div>
+                            </div>
+
+                            <div class="seek-area">
+                                <input type="range" id="seekBar" min="0" max="100" value="0" aria-label="Progresso do áudio">
+                                <div class="time-labels">
+                                    <span id="currentTime">00:00</span>
+                                    <span id="totalDuration">00:00</span>
+                                </div>
+                            </div>
+
+                            <div class="player-controls">
+                                <button type="button" id="restartBtn" aria-label="Reiniciar áudio" title="Reiniciar">↺</button>
+                                <button type="button" class="play-btn" id="playBtn" aria-label="Reproduzir ou pausar">▶</button>
+                                <button type="button" id="stopBtn" aria-label="Parar áudio" title="Parar">■</button>
+                            </div>
+
+                            <div class="player-status" id="playerStatus">Pronto para reproduzir</div>
+
+                            <div class="audio-actions">
+                                <button type="button" id="favoriteBtn">♡ Favoritar</button>
+                                <button type="button" id="downloadBtn">↓ Descarregar MP3</button>
+                            </div>
+
+                            <button type="button" class="regenerate-btn" id="regenerateBtn">↻ Gerar novamente</button>
+                        </div>
+
+                        <audio id="audioElement" preload="metadata"></audio>
+                    </div>
+
+                    <div class="tips-card">
+                        <div class="tip-icon">✦</div>
+                        <strong data-i18n="tipTitle">Dica para melhores resultados</strong>
+                        <p data-i18n="tipDesc">Utilize frases bem estruturadas e pontuação adequada para obter uma narração ElevenLabs ainda mais natural.</p>
+                    </div>
+
+                    <div class="stats-card">
+                        <div>
+                            <span>MOTOR IA</span>
+                            <strong>ElevenLabs v2</strong>
+                        </div>
+                        <div>
+                            <span>FORMATO</span>
+                            <strong>MP3 128kbps</strong>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- HISTORY -->
+        <section class="page-section hidden" id="history">
+            <div class="welcome">
+                <div class="eyebrow">BIBLIOTECA</div>
+                <h1>Histórico de <span>áudios.</span></h1>
+                <p>Os seus projetos guardados na sua conta MongoDB.</p>
+            </div>
+            <div class="panel history-panel">
+                <div class="panel-header history-header-bar">
+                    <div>
+                        <h3>Áudios gerados</h3>
+                        <p id="historyCountLabel">0 áudios guardados</p>
+                    </div>
+                    <input type="search" id="historySearch" class="search-input" placeholder="Pesquisar por título, texto ou voz..." aria-label="Pesquisar no histórico">
+                </div>
+                <div id="historyList"></div>
+            </div>
+        </section>
+
+        <!-- FAVORITES -->
+        <section class="page-section hidden" id="favorites">
+            <div class="welcome">
+                <div class="eyebrow">BIBLIOTECA</div>
+                <h1>Os seus <span>favoritos.</span></h1>
+                <p>Os áudios que marcou como favoritos.</p>
+            </div>
+            <div class="panel history-panel">
+                <div id="favoritesList"></div>
+            </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section class="page-section hidden" id="settings">
+            <div class="welcome">
+                <div class="eyebrow">PREFERÊNCIAS</div>
+                <h1>Configurações.</h1>
+                <p>Personalize a sua experiência na VoxAI.</p>
+            </div>
+            <div class="panel settings-panel">
+                <h3>Preferências da conta</h3>
+                <p>As alterações são guardadas automaticamente no seu perfil.</p>
+
+                <div class="setting-row">
+                    <div>
+                        <label for="uiLangSelect"><strong>Idioma da interface</strong></label>
+                        <small>Idioma de apresentação da plataforma</small>
+                    </div>
+                    <select id="uiLangSelect">
+                        <option value="pt">Português</option>
+                        <option value="en">English</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <strong>Tema visual</strong>
+                        <small>Alternar entre tema claro e escuro</small>
+                    </div>
+                    <button type="button" class="theme-label-btn" id="settingsThemeBtn">☀ Tema claro</button>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <strong>Estado do sistema</strong>
+                        <small>Ligação à base de dados e API ElevenLabs</small>
+                    </div>
+                    <span id="systemStatusValue">A verificar...</span>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <strong>Versão</strong>
+                        <small>Versão atual da plataforma</small>
+                    </div>
+                    <span>VoxAI 2.0.0</span>
+                </div>
+            </div>
+        </section>
+
+        <footer>© 2026 VoxAI. Todos os direitos reservados.</footer>
+
+    </main>
+</div>
+
+<!-- AUTH MODAL -->
+<div class="modal-overlay hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card">
+        <button type="button" class="modal-close" id="closeAuthModal" aria-label="Fechar">✕</button>
+
+        <div class="modal-logo">
+            <div class="logo-icon">V</div>
+            <span>vox<span class="logo-light">ai</span></span>
+        </div>
+
+        <h2 id="authModalTitle">Iniciar sessão</h2>
+        <p class="modal-subtitle" id="authModalSubtitle">Aceda à sua conta para gerar e guardar os seus áudios na nuvem.</p>
+
+        <div class="auth-tabs">
+            <button type="button" class="auth-tab active" data-mode="login">Entrar</button>
+            <button type="button" class="auth-tab" data-mode="register">Criar conta</button>
+        </div>
+
+        <form id="authForm">
+            <div class="form-group hidden" id="nameFieldGroup">
+                <label for="authName">Nome</label>
+                <input type="text" id="authName" placeholder="O seu nome" autocomplete="name">
+            </div>
+
+            <div class="form-group">
+                <label for="authEmail">Email</label>
+                <input type="email" id="authEmail" placeholder="exemplo@email.com" required autocomplete="email">
+            </div>
+
+            <div class="form-group">
+                <label for="authPassword">Palavra-passe</label>
+                <input type="password" id="authPassword" placeholder="Mínimo 6 caracteres" required minlength="6" autocomplete="current-password">
+            </div>
+
+            <div class="auth-error hidden" id="authError"></div>
+
+            <button type="submit" class="generate-btn auth-submit" id="authSubmitBtn">Entrar na conta</button>
+        </form>
+    </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
