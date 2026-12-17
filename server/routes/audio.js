@@ -146,7 +146,9 @@ router.get('/:id/file', requireAuth, async (req, res, next) => {
 
         if (req.query.download === '1') {
             const safeName = audioDoc.title
-                .replace(/[^a-zA-Z0-9À-ÿ _-]/g, '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-zA-Z0-9 _-]/g, '')
                 .trim()
                 .replace(/\s+/g, '_')
                 .slice(0, 40) || 'voxai-audio';
