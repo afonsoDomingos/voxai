@@ -16,6 +16,9 @@ const audioRoutes = require('./routes/audio');
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+// Necessário atrás de proxy reverso (Vercel)
+app.set('trust proxy', 1);
+
 // Segurança e middlewares base
 app.use(
     helmet({
@@ -35,6 +38,16 @@ const apiLimiter = rateLimit({
 });
 app.use('/api/', apiLimiter);
 
+// Garantir ligação MongoDB em ambientes serverless (Vercel)
+app.use('/api/', async (req, res, next) => {
+    try {
+        await connectDB();
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
+
 // Healthcheck
 app.get('/api/health', (req, res) => {
     res.json({
@@ -51,7 +64,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/voices', voicesRoutes);
 app.use('/api/audio', audioRoutes);
 
-// Frontend estático
+// Frontend estático (usado em execução local; na Vercel public/ é servido pela CDN)
 const publicDir = path.join(__dirname, '..', 'public');
 app.use(express.static(publicDir));
 
@@ -75,19 +88,21 @@ app.use((err, req, res, next) => {
     });
 });
 
-async function start() {
-    try {
-        await connectDB();
-        app.listen(PORT, () => {
-            console.log(`[VoxAI] Servidor a correr em http://localhost:${PORT}`);
-            if (!elevenlabs.isConfigured()) {
-                console.log('[VoxAI] Aviso: ELEVENLABS_API_KEY ainda não configurada no .env.');
-            }
+// Executa app.listen apenas quando corrido diretamente (localmente)
+if (require.main === module) {
+    connectDB()
+        .then(() => {
+            app.listen(PORT, () => {
+                console.log(`[VoxAI] Servidor a correr em http://localhost:${PORT}`);
+                if (!elevenlabs.isConfigured()) {
+                    console.log('[VoxAI] Aviso: ELEVENLABS_API_KEY ainda não configurada no .env.');
+                }
+            });
+        })
+        .catch((error) => {
+            console.error('[VoxAI] Falha ao iniciar servidor:', error.message);
+            process.exit(1);
         });
-    } catch (error) {
-        console.error('[VoxAI] Falha ao iniciar servidor:', error.message);
-        process.exit(1);
-    }
 }
 
-start();
+module.exports = app;

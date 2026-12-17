@@ -48,9 +48,14 @@ const audioSchema = new mongoose.Schema(
             min: 0.7,
             max: 1.2
         },
-        filename: {
+        mimeType: {
             type: String,
-            required: true
+            default: 'audio/mpeg'
+        },
+        audioData: {
+            type: Buffer,
+            required: true,
+            select: false
         },
         fileSize: {
             type: Number,

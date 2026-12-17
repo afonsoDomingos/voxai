@@ -1,7 +1,4 @@
 const express = require('express');
-const fs = require('fs/promises');
-const path = require('path');
-const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Audio = require('../models/Audio');
 const User = require('../models/User');
@@ -9,12 +6,6 @@ const { requireAuth } = require('../middleware/auth');
 const elevenlabs = require('../services/elevenlabs');
 
 const router = express.Router();
-
-const AUDIO_DIR = path.join(__dirname, '..', '..', 'storage', 'audio');
-
-async function ensureAudioDir() {
-    await fs.mkdir(AUDIO_DIR, { recursive: true });
-}
 
 function serializeAudio(doc) {
     return {
@@ -70,12 +61,7 @@ router.post('/generate', requireAuth, async (req, res, next) => {
             speed
         });
 
-        await ensureAudioDir();
-        const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.mp3`;
-        const fullPath = path.join(AUDIO_DIR, filename);
-        await fs.writeFile(fullPath, mp3Buffer);
-
-        // Descontar créditos do utilizador no MongoDB
+        // Descontar créditos atomicamente no MongoDB
         const updatedUser = await User.findOneAndUpdate(
             { _id: req.user._id, credits: { $gte: creditsCost } },
             { $inc: { credits: -creditsCost } },
@@ -83,7 +69,6 @@ router.post('/generate', requireAuth, async (req, res, next) => {
         );
 
         if (!updatedUser) {
-            await fs.unlink(fullPath).catch(() => {});
             return res.status(402).json({ error: 'Créditos insuficientes para concluir a geração.' });
         }
 
@@ -99,7 +84,8 @@ router.post('/generate', requireAuth, async (req, res, next) => {
             voiceId,
             voiceName,
             speed,
-            filename,
+            mimeType: 'audio/mpeg',
+            audioData: mp3Buffer,
             fileSize: mp3Buffer.length,
             charCount: text.length,
             creditsUsed: creditsCost,
@@ -149,17 +135,14 @@ router.get('/:id/file', requireAuth, async (req, res, next) => {
             return res.status(400).json({ error: 'ID de áudio inválido.' });
         }
 
-        const audioDoc = await Audio.findOne({ _id: req.params.id, userId: req.user._id });
-        if (!audioDoc) {
+        const audioDoc = await Audio.findOne({ _id: req.params.id, userId: req.user._id }).select('+audioData');
+        if (!audioDoc || !audioDoc.audioData) {
             return res.status(404).json({ error: 'Áudio não encontrado.' });
         }
 
-        const fullPath = path.join(AUDIO_DIR, path.basename(audioDoc.filename));
-        try {
-            await fs.access(fullPath);
-        } catch {
-            return res.status(404).json({ error: 'Ficheiro MP3 não encontrado no servidor.' });
-        }
+        const buffer = audioDoc.audioData;
+        const totalSize = buffer.length;
+        const mimeType = audioDoc.mimeType || 'audio/mpeg';
 
         if (req.query.download === '1') {
             const safeName = audioDoc.title
@@ -170,8 +153,30 @@ router.get('/:id/file', requireAuth, async (req, res, next) => {
             res.setHeader('Content-Disposition', `attachment; filename="${safeName}.mp3"`);
         }
 
-        res.setHeader('Content-Type', 'audio/mpeg');
-        return res.sendFile(fullPath);
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Content-Type', mimeType);
+
+        // Suporte a HTTP Range para seek no player HTML5
+        const range = req.headers.range;
+        if (range) {
+            const parts = range.replace(/bytes=/, '').split('-');
+            const start = parseInt(parts[0], 10);
+            const end = parts[1] ? parseInt(parts[1], 10) : totalSize - 1;
+
+            if (Number.isNaN(start) || start >= totalSize || end >= totalSize || start > end) {
+                res.status(416).setHeader('Content-Range', `bytes */${totalSize}`);
+                return res.end();
+            }
+
+            const chunk = buffer.subarray(start, end + 1);
+            res.status(206);
+            res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+            res.setHeader('Content-Length', chunk.length);
+            return res.end(chunk);
+        }
+
+        res.setHeader('Content-Length', totalSize);
+        return res.end(buffer);
     } catch (error) {
         next(error);
     }
@@ -209,9 +214,6 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
         if (!audioDoc) {
             return res.status(404).json({ error: 'Áudio não encontrado.' });
         }
-
-        const fullPath = path.join(AUDIO_DIR, path.basename(audioDoc.filename));
-        await fs.unlink(fullPath).catch(() => {});
 
         return res.json({ deleted: true, id: String(audioDoc._id) });
     } catch (error) {
